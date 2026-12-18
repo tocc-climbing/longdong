@@ -99,7 +99,7 @@ npm run preview      # 預覽 build 結果，可測試離線
 ## 開發規範
 
 - [`CONTRIBUTING.md`](CONTRIBUTING.md)：貢獻流程——分支、commit 與 PR、驗證、審查、每日資料同步。
-- [`CLAUDE.md`](CLAUDE.md)：開發原則、提交方式與各類改動的驗證清單（也是 Claude Code 在本 repo 的指示）。
+- [`AGENTS.md`](AGENTS.md)：開發原則、提交方式與各類改動的驗證清單（Claude、Codex、agy 共用；`CLAUDE.md`、`GEMINI.md` 指向它）；共用流程見 [`docs/WORKFLOW.md`](docs/WORKFLOW.md)。
 - [`docs/review_and_implementation_protocol.md`](docs/review_and_implementation_protocol.md)：審查與實作規範——權責分界、檢查與回報的成立條件、判定順序、審查時機。
 
 ## 部署
