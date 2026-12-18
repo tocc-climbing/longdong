@@ -1,13 +1,48 @@
 import { describe, expect, it, vi } from 'vitest'
 import { createCanvas } from '@napi-rs/canvas'
 import { readFileSync } from 'node:fs'
-import { connectTerrainLines, drape, elevation, terrainDashLines, terrainMesh, terrainPoint, terrainView, type Terrain, type TerrainRegion } from '../src/map/terrain'
+import { connectTerrainLines, drape, elevation, terrainDashLines, terrainHeroFit, terrainMesh, terrainPoint, terrainView, type Terrain, type TerrainRegion } from '../src/map/terrain'
 import { coastalIslands, continuousTerrainOutline, terrainCoastMask, terrainDomains, terrainExtensions, terrainIslandParts, terrainRegionField } from '../src/map/terrainRegions'
 import { terrainDisplayResolution } from '../src/map/terrainRaster'
 
 // 突變：高程少乘 scale、雙線性內插改成單點取樣、把缺值改成 0、忽略 z 投影。
 const grid: Terrain = { origin: [0, 0], u: [20, 0], v: [0, 20], columns: 2, rows: 2, scale: 0.1, heights: [0, 100, 200, 300] }
 describe('20m DTM 地形', () => {
+  it('依投影後的完整地形放大取景，所有點保留在卡片內', () => {
+    // 突變：固定北向或在高程投影前選方向，細長地形會縮成一小條。
+    const t = { ...grid, columns: 10, rows: 10, heights: Array(100).fill(0) }
+    const points: [number, number][] = [[10, 10], [170, 10], [170, 30], [10, 30]]
+    const box = { w: 160, h: 200, top: 34, right: 10, bottom: 10, left: 12 }
+    const options = { spread: 1.05, minSpan: 0 }
+    const fit = terrainHeroFit(t, points, box, options)!
+    const north = terrainHeroFit(t, points, box, { ...options, angle: 0 })!
+    expect(fit.viewBox[2]).toBeLessThan(north.viewBox[2]/1.5)
+    for (const p of points) {
+      const [x, y] = terrainView(p, elevation(t, p)!, fit.angle)
+      const scale = box.w/fit.viewBox[2]
+      expect((x-fit.viewBox[0])*scale).toBeGreaterThanOrEqual(box.left)
+      expect((x-fit.viewBox[0])*scale).toBeLessThanOrEqual(box.w-box.right)
+      expect((y-fit.viewBox[1])*scale).toBeGreaterThanOrEqual(box.top)
+      expect((y-fit.viewBox[1])*scale).toBeLessThanOrEqual(box.h-box.bottom)
+    }
+  })
+  it('橫向首頁依指定的 80 度方向與 30 度傾角完整取景', () => {
+    const t = { ...grid, columns: 10, rows: 10, heights: Array(100).fill(100) }
+    const points: [number, number][] = [[10, 10], [170, 10], [170, 90], [10, 90]]
+    const box = { w: 600, h: 180, top: 8, right: 8, bottom: 8, left: 8 }
+    const fit = terrainHeroFit(t, points, box, { angle: 80, pitch: 30, spread: 1.05, minSpan: 0 })!
+    expect(fit.angle).toBe(80)
+    for (const [x, y] of points) {
+      const angle = 80*Math.PI/180
+      const px = x*Math.cos(angle)-y*Math.sin(angle)
+      const py = (x*Math.sin(angle)+y*Math.cos(angle))*Math.sqrt(3)/2-5
+      const scale = box.w/fit.viewBox[2]
+      expect((px-fit.viewBox[0])*scale).toBeGreaterThanOrEqual(box.left)
+      expect((px-fit.viewBox[0])*scale).toBeLessThanOrEqual(box.w-box.right)
+      expect((py-fit.viewBox[1])*scale).toBeGreaterThanOrEqual(box.top)
+      expect((py-fit.viewBox[1])*scale).toBeLessThanOrEqual(box.h-box.bottom)
+    }
+  })
   it('地面虛線跨節點保持 8m 分段，隧道只接合 15m 內道路', () => {
     // 突變：每個原始節點重設分段、略過入口接合、把遠處入口也拉過去。
     const dashed = terrainDashLines([[[0, 0], [5, 0], [25, 0]]], 8, 8)
@@ -89,6 +124,11 @@ describe('20m DTM 地形', () => {
       const coast = terrainCoastMask(t, true)
       expect(sample(coast.pixels, coast.width, 10, -700, -600, 1)).toEqual([255])
       expect(sample(coast.pixels, coast.width, 10, 1000, -600, 1)).toEqual([0])
+      // 突變：以救援示意圖拼接的 kitbase 當全圖海岸，北側台二線旁的山坡會被挖空。
+      for (const [x, y] of [[-700, -1000], [-700, -850], [-600, -1000]]) {
+        expect(elevation(t, [x, y])).toBeGreaterThan(0)
+        expect(sample(coast.pixels, coast.width, 10, x, y, 1)).toEqual([255])
+      }
     } finally { vi.unstubAllGlobals() }
   })
   it('南北延伸到自然端部、西側保持原位，圈選海角依鐘塔與長巷配色', () => {
